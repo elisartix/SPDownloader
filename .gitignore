@@ -1,0 +1,8 @@
+build/
+out/
+*.user
+*.vcxproj*
+*.sln
+.vs/
+__pycache__/
+manifest-crypto.ini

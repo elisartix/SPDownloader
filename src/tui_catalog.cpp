@@ -67,7 +67,7 @@ int Catalog::number(const wchar_t* section, const wchar_t* key, int fallback) co
 }
 
 void Catalog::write(const wchar_t* section, const wchar_t* key, const std::wstring& value) const {
-    if (!WritePrivateProfileStringW(section, key, value.c_str(), ini.c_str())) fail("Не удалось записать settings.ini");
+    if (!WritePrivateProfileStringW(section, key, value.c_str(), ini.c_str())) fail("Unable to write settings.ini.");
 }
 
 void Catalog::loadSettings(Cli& cli) const {
@@ -113,7 +113,7 @@ size_t Catalog::add(Build build, const std::string& raw) {
     }
     if (!build.cdnBase.empty()) build.name += L" · " + stem.substr(0, 8);
     const int index = std::max(0, number(L"catalog", L"count", 0));
-    if (index >= 500) fail("В каталоге уже 500 сохранённых сборок");
+    if (index >= 500) fail("The catalog is limited to 500 saved builds.");
     if (!fs::exists(path)) util::writeFile(build.manifestPath, raw);
     const auto section = L"build" + std::to_wstring(index);
     write(section.c_str(), L"name", build.name);

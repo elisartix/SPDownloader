@@ -1,20 +1,17 @@
 # SPDownloader
 
-Терминальный загрузчик Silver Palace для Windows. Поддерживает Global и Epic Games, докачку, проверку MD5 и загрузку по сохранённым манифестам.
+Silver Palace downloader for Windows. Supports Global and Epic Games, resumable downloads, MD5 verification, and local manifests.
 
-## Запуск
+## Run
 
-Нужны CMake и Visual Studio 2022 Build Tools с Windows SDK.
+Download the Windows x64 ZIP from [Releases](https://github.com/elisartix/SPDownloader/releases/latest), extract it, and run `SPDownloader.exe`. Run `SPDownloader.exe --help` for CLI options.
 
-```powershell
-.\build.ps1
-.\build\Release\SPDownloader.exe
-```
+- `←` / `→` switch tabs. `↑` / `↓` select a row.
+- `Enter` inspects a build. `D` starts or resumes a download. `Esc` stops it.
+- `F2` filters builds. `I` imports a JSON manifest.
 
-- `←` / `→` — вкладки, `↑` / `↓` — выбор.
-- `Enter` — проверить сборку, `D` — скачать или продолжить, `Esc` — остановить.
-- `F2` — фильтр каталога, `I` — импорт манифеста JSON.
+Encrypted manifests require a Base64 key and IV. Use `--manifest-key` and `--manifest-iv`, or set `key` and `iv` under `[manifest]` in `%LOCALAPPDATA%\SPDownloader\manifest-crypto.ini`.
 
-Для зашифрованного манифеста укажите ключ и IV в Base64 через `--manifest-key` и `--manifest-iv` или в `%LOCALAPPDATA%\SPDownloader\manifest-crypto.ini` (секция `[manifest]`, поля `key` и `iv`).
+## Build
 
-Список CLI-команд покажет `SPDownloader.exe --help`.
+Install CMake and Visual Studio 2022 Build Tools with the Windows SDK, then run `.\build.ps1`. The executable is in `build\Release`.

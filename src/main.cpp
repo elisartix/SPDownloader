@@ -27,7 +27,7 @@ const std::vector<Edition>& editions() {
     static const std::vector<Edition> list = {
         {"official", "Official / Global", "official", "1.0.0.0", ""},
         {"epic", "Epic Games", "epic", "1.0.0.0", ""},
-        {"he", "HE / XQ", "he", "1.0.59.0", "requires auth / may be unavailable"},
+        {"he", "HE / XQ", "he", "1.0.59.0", "may require authentication"},
     };
     return list;
 }
@@ -44,16 +44,16 @@ void printUsage() {
         "SPDownloader - Silver Palace package downloader\n"
         "\n"
         "Usage: SPDownloader [command] [options]\n"
-        "       SPDownloader            (no arguments: terminal dashboard)\n"
+        "       SPDownloader             Open the terminal interface\n"
         "\n"
         "Commands:\n"
-        "  menu       Open the terminal dashboard\n"
-        "  download   Fetch game data + manifest and download chunks\n"
-        "  info       Fetch game data + manifest and print details only\n"
-        "  verify     Verify downloaded chunks against the manifest MD5 values\n"
-        "  merge      Concatenate chunks into one .zip (7z can also read .001 directly)\n"
+        "  menu       Open the terminal interface\n"
+        "  download   Download or resume a package\n"
+        "  info       Show package details\n"
+        "  verify     Verify chunk MD5 checksums\n"
+        "  merge      Combine chunks into a ZIP archive\n"
         "  extract    Extract the split archive with 7z\n"
-        "  versions   List the edition presets\n"
+        "  versions   List edition presets\n"
         "  help       Show this help\n"
         "\n"
         "General options:\n"
@@ -65,24 +65,24 @@ void printUsage() {
         "  --retries <n>          Retries per chunk (default 5)\n"
         "  --timeout <sec>        Network timeout (default 60)\n"
         "  --chunks <spec>        Only selected chunks, e.g. 1-5,9,20-42\n"
-        "  --no-verify            Skip MD5 verification (faster, less safe)\n"
-        "  --force                Re-download chunks even if they exist\n"
-        "  --quiet                Less output\n"
-        "  --json                 Machine-readable info output\n"
+        "  --no-verify            Skip MD5 verification\n"
+        "  --force                Replace existing chunks\n"
+        "  --quiet                Reduce output\n"
+        "  --json                 Output package details as JSON\n"
         "  --cdn <index>          Use mainPackageCdnNodes[index]\n"
         "  --cdn-base <url>       Override CDN base URL\n"
         "\n"
         "API options:\n"
         "  --app-id <id>          Default: silver\n"
-        "  --base-version <v>     Report this installed version to the API\n"
+        "  --base-version <v>     Installed client version\n"
         "  --platform <p>         Override the edition platform\n"
         "  --region <r>           Optional region override\n"
         "  --env <e>              Optional env override\n"
         "  --server <url>         Launch server base URL\n"
         "  --service <name>       LYS service name (default launch-server)\n"
         "  --server-key <b64>     LYS server P-256 SPKI public key (base64)\n"
-        "  --game-data <file>     Use a saved getGameDataV7 JSON instead of calling the API\n"
-        "  --manifest <file|url>  Use a saved encrypted/plain manifest instead of the API\n"
+        "  --game-data <file>     Read game data from JSON\n"
+        "  --manifest <file|url>  Use a specific manifest\n"
         "  --manifest-key <b64>   Local key for encrypted manifests\n"
         "  --manifest-iv <b64>    Local IV for encrypted manifests\n"
         "  --save-game-data <f>   Save the decrypted game data JSON\n"
@@ -101,12 +101,8 @@ void printUsage() {
         "  --system-proxy         Use the system proxy configuration\n"
         "\n"
         "Examples:\n"
-        "  SPDownloader\n"
-        "  SPDownloader info --edition he\n"
-        "  SPDownloader download --out \"D:\\SilverPalace\" --threads 8 --conns 4\n"
-        "  SPDownloader download --chunks 22-42 --out \"D:\\SilverPalace\"\n"
-        "  SPDownloader verify --out \"D:\\SilverPalace\"\n"
-        "  SPDownloader extract --out \"D:\\SilverPalace\"\n";
+        "  SPDownloader info --edition official\n"
+        "  SPDownloader download --out \"D:\\SilverPalace\"\n";
 }
 
 bool isCommand(const std::string& s) {
@@ -288,7 +284,7 @@ int execute(const Cli& cli, const JobOutput* job) {
     }
     if (cdnBases.empty()) cdnBases.push_back("https://sppkgprod.silverpalacegame.com/");
     if (job && gameData.openCdnAuth && cli.manifestPath.empty()) {
-        spdl::fail("Сервер требует подписанные CDN-ссылки. Выберите другой канал или локальный манифест.");
+        spdl::fail("This channel requires signed CDN URLs. Select another channel or a local manifest.");
     }
     if (gameData.openCdnAuth && (!cli.quiet || job)) {
         warn("server reports openCdnAuth=true; CDN URLs may require signatures");

@@ -136,7 +136,7 @@ def verify_cli(binary, root, port, payload, digest):
         encoding="utf-8")
     game = root / "game.json"
     game.write_text(json.dumps({"appId": "fixture", "version": {"current": "smoke-1"}}), encoding="utf-8")
-    out = root / "CLI загрузки"
+    out = root / "CLI Downloads \u00c9"
     out.mkdir()
     (out / "fixture.zip.001.c4.part0").write_bytes(payload[:1024 * 1024])
     args = ["--game-data", str(game), "--manifest", str(manifest), "--out", str(out), "--threads", "1", "--conns", "4"]
@@ -159,68 +159,68 @@ def verify_terminal(binary, root, payload, fixture):
     data.mkdir()
     manifest = root / "manifest.json"
     (data / "settings.ini").write_text(
-        f"[catalog]\ncount=1\n[build0]\nname=Старая сборка\nversion=smoke-1\n"
+        f"[catalog]\ncount=1\n[build0]\nname=Legacy Build\nversion=smoke-1\n"
         f"category=archive\nplatform=local\npath={manifest}\n[settings]\nprofile=1\nverify=1\n", encoding="utf-16")
-    out = root / "TUI загрузки"
+    out = root / "TUI Downloads \u00c9"
     args = [binary / "SPDownloader.exe", "--data-dir", data]
     terminal = Terminal(args)
     try:
-        terminal.expect("Старая сборка")
+        terminal.expect("Legacy Build")
         terminal.send("\x1b[B")
         terminal.expect("› Epic Games")
         terminal.send("\x1bOQ")  # F2 (SS3)
-        terminal.expect("Стабильные")
+        terminal.expect("Stable Builds")
         terminal.send("b")
-        terminal.expect("Импорт beta-манифеста")
+        terminal.expect("Import Beta Manifest")
         terminal.send(str(manifest) + "\r")
         terminal.expect("Beta · smoke-1")
         terminal.send("o")
-        terminal.expect("Файлы и частичные сегменты")
+        terminal.expect("Location for chunks and partial segments.")
         terminal.send("\x15" + str(out) + "\r")  # Ctrl+U then replace the path.
-        terminal.expect("Папка сохранена")
+        terminal.expect("Folder saved.")
         terminal.send("\r")
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         terminal.expect("16.00 MiB")
         terminal.send("d")
-        terminal.expect("Загрузка чанков")
+        terminal.expect("Downloading")
         wait_for(lambda: any(part.stat().st_size for part in out.glob("*.part*")))
         terminal.send("\x03")  # Ctrl+C should stop the job and keep the dashboard running.
-        terminal.expect("Остановлено. Сегменты сохранены.")
+        terminal.expect("Stopped. Partial segments saved.")
         assert list(out.glob("*.part*")), "stop must preserve resume data"
         terminal.send("d")
         terminal.expect("100.0%", 25)
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         assert (out / "fixture.zip.001").read_bytes() == payload
         assert not list(out.glob("*.part*"))
         terminal.send("v\x1b[D")  # Left wraps from Builds to Log.
         terminal.expect("[ok] fixture.zip.001")
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         terminal.send("m")
         terminal.expect("merged into")
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         assert (out / "full_package_smoke-1.zip").read_bytes() == payload
 
         if Path(r"C:\Program Files\7-Zip\7z.exe").is_file():
             terminal.send("x")
             wait_for(lambda: (out / "extracted" / "payload.bin").is_file())
-            terminal.expect("Готово.")
+            terminal.expect("Complete.")
             assert (out / "extracted" / "payload.bin").read_bytes() == fixture
             print("PASS: TUI extract with 7-Zip")
 
         terminal.send("\x1b[C\x1b[C")
-        terminal.expect("Склеить ZIP")
+        terminal.expect("Merge ZIP")
         terminal.send("\x1b[C")
-        terminal.expect("› Папка загрузки")
+        terminal.expect("› Download Folder")
         terminal.send("\x1b[B\r")  # Threads field.
-        terminal.expect("Допустимые значения")
+        terminal.expect("Range:")
         terminal.send("\x1b[D6\x1b[3~\r")  # Edit with Left and Delete without leaving Settings.
-        terminal.expect("› Потоки")
+        terminal.expect("› Threads")
         terminal.send("\x1b[C")
         terminal.expect("merged into")
         terminal.resize(18, 60)
         terminal.send("\t\t")
-        terminal.expect("F Откр.")
-        terminal.expect("› Скачать / продолжить")
+        terminal.expect("F Open")
+        terminal.expect("› Download or Resume")
         terminal.send("q")
         wait_for(lambda: not terminal.pty.isalive())
     finally:
@@ -228,7 +228,7 @@ def verify_terminal(binary, root, payload, fixture):
 
     ini = (data / "settings.ini").read_text(encoding="utf-16")
     assert str(out) in ini and "threads=6" in ini
-    assert "Старая сборка" in ini and "Beta · smoke-1" in ini
+    assert "Legacy Build" in ini and "Beta · smoke-1" in ini
     print("PASS: ConPTY navigation, resize, legacy catalog, beta import, settings, stop/resume, verify and merge")
 
 
@@ -247,7 +247,7 @@ def verify_archives(binary, root, port, requested_chunks):
             terminal.expect("› Global")
             terminal.send("\r")
             wait_for(lambda: len(list(data.glob("manifest-*.json"))) == count)
-            terminal.expect("Готово.")
+            terminal.expect("Complete.")
             terminal.send("q")
             wait_for(lambda: not terminal.pty.isalive())
         finally:
@@ -259,11 +259,11 @@ def verify_archives(binary, root, port, requested_chunks):
         terminal.send("\x1bOQ" * 3)  # Archive filter.
         terminal.expect("› Global · ")
         terminal.send("d")
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         assert requested_chunks[-1] == "/chunk/old"
         terminal.send("\x1b[Bd")
         wait_for(lambda: requested_chunks[-1] == "/chunk/new")
-        terminal.expect("Готово.")
+        terminal.expect("Complete.")
         terminal.send("q")
         wait_for(lambda: not terminal.pty.isalive())
     finally:

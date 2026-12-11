@@ -52,7 +52,7 @@ private:
 };
 
 enum class Page { Builds, Actions, Settings, Log };
-constexpr const wchar_t* Tabs[] = {L"Сборки", L"Действия", L"Настройки", L"Журнал"};
+constexpr const wchar_t* Tabs[] = {L"Builds", L"Actions", L"Settings", L"Log"};
 enum class State { Idle, Running, Stopping, Done, Failed, Stopped };
 
 bool active(State state) {
@@ -67,11 +67,11 @@ struct Action {
 };
 
 const Action Actions[] = {
-    {"info", L"Проверить сборку", L"Получить манифест и размер пакета", 'P'},
-    {"download", L"Скачать / продолжить", L"Докачать чанки, используя сохранённые сегменты", 'D'},
-    {"verify", L"Проверить MD5", L"Сверить скачанные чанки с манифестом", 'V'},
-    {"merge", L"Склеить ZIP", L"Собрать все чанки в один архив", 'M'},
-    {"extract", L"Распаковать", L"Извлечь файлы с помощью 7-Zip", 'X'},
+    {"info", L"Inspect Build", L"Show package details.", 'P'},
+    {"download", L"Download or Resume", L"Resume from saved segments.", 'D'},
+    {"verify", L"Verify MD5", L"Check chunks against the manifest.", 'V'},
+    {"merge", L"Merge ZIP", L"Combine chunks into one archive.", 'M'},
+    {"extract", L"Extract", L"Extract with 7-Zip.", 'X'},
 };
 
 struct Event {
@@ -129,7 +129,7 @@ public:
         cancel = true;
         data.canStop = false;
         data.state = State::Stopping;
-        data.status = L"Завершаем текущие запросы…";
+        data.status = L"Stopping…";
     }
 
     void start(Cli cli, const Action& action) {
@@ -139,7 +139,7 @@ public:
             std::lock_guard lock(mutex);
             data.state = State::Running;
             data.canStop = true;
-            data.status = L"Получаем манифест…";
+            data.status = L"Fetching manifest…";
             data.progress = {};
             package.reset();
         }
@@ -165,39 +165,39 @@ public:
 private:
     void run(const Cli& cli) {
         int code = 1;
-        const wchar_t* result = L"Операция завершилась с ошибкой. Откройте журнал.";
+        const wchar_t* result = L"Operation failed. See the log.";
         try {
             const JobOutput output{
                 [this](const std::string& line) { log(line); },
                 [this](const DownloadProgress& progress) {
                     std::lock_guard lock(mutex);
                     data.progress = progress;
-                    if (data.canStop) data.status = L"Загрузка чанков…";
+                    if (data.canStop) data.status = L"Downloading…";
                 },
                 [this, &cli](const Manifest& manifest, const std::string& raw, const PackageSource& source) {
-                    log("Манифест: " + source.location);
+                    log("Manifest: " + source.location);
                     std::lock_guard lock(mutex);
                     package = Package{wide(manifest.version), manifest.chunkCount, totalSize(manifest),
                                       cli.manifestPath.empty() ? raw : "", source.cdn};
-                    if (!cancel) data.status = L"Манифест получен";
+                    if (!cancel) data.status = L"Manifest loaded.";
                 },
                 [this] {
                     std::lock_guard lock(mutex);
                     data.canStop = false;
-                    if (!cancel) data.status = L"Обработка архива…";
+                    if (!cancel) data.status = L"Processing archive…";
                 },
                 cancel
             };
             code = execute(cli, &output);
-            if (code == 0) result = L"Готово.";
-            if (code == 2 && cli.command == "verify") result = L"Есть отсутствующие или повреждённые файлы.";
+            if (code == 0) result = L"Complete.";
+            if (code == 2 && cli.command == "verify") result = L"Some chunks are missing or invalid.";
         } catch (const std::exception& e) {
             log("[FAIL] "s + e.what());
             if (cancel) code = 130;
         }
         if (code == 130) {
             result = cli.command == "download"
-                ? L"Остановлено. Сегменты сохранены." : L"Операция остановлена.";
+                ? L"Stopped. Partial segments saved." : L"Operation stopped.";
         }
         {
             std::lock_guard lock(mutex);
@@ -231,14 +231,14 @@ struct Setting {
     std::function<void()> open;
 };
 
-const wchar_t* CategoryLabels[] = {L"Все сборки", L"Стабильные", L"Тестовые", L"Архив"};
+const wchar_t* CategoryLabels[] = {L"All Builds", L"Stable Builds", L"Test Builds", L"Archive"};
 
 std::wstring channel(const Build& build) {
     if (build.category == "beta") return L"Beta";
-    if (build.category == "experimental") return L"Тестовый";
-    if (build.category == "archive") return L"Архив";
-    if (build.category == "local") return L"Манифест";
-    return L"Стабильный";
+    if (build.category == "experimental") return L"Experimental";
+    if (build.category == "archive") return L"Archive";
+    if (build.category == "local") return L"Manifest";
+    return L"Stable";
 }
 
 int firstRow(int index, int slots, int count) {
@@ -277,7 +277,7 @@ public:
         : terminal(terminal), catalog(cli.dataDir), config(std::move(cli)) {
         catalog.loadSettings(config);
         if (!config.manifestPath.empty()) {
-            catalog.builds.push_back({L"Манифест из CLI", L"", config.platform, "local", config.manifestPath, ""});
+            catalog.builds.push_back({L"Local Manifest", L"", config.platform, "local", config.manifestPath, ""});
             selected = catalog.builds.size() - 1;
         } else {
             for (size_t i = 0; i < editions().size(); ++i) {
@@ -299,7 +299,7 @@ public:
                 try {
                     handle(event.Event.KeyEvent);
                 } catch (const std::exception& e) {
-                    session.notify(L"Ошибка: " + wide(e.what()));
+                    session.notify(L"Error: " + wide(e.what()));
                 }
             }
         }
@@ -357,7 +357,7 @@ private:
             catalog.add(std::move(archive), result->raw);
             if (catalog.builds.size() != count) {
                 refresh();
-                session.log("Манифест сохранён в архив каталога.");
+                session.log("Manifest archived.");
             }
         } catch (const std::exception& e) {
             session.log("[FAIL] "s + e.what());
@@ -384,55 +384,55 @@ private:
     }
 
     void importManifest(bool beta) {
-        prompt(beta ? L"Импорт beta-манифеста" : L"Импорт в архив", L"Путь к файлу JSON", L"",
+        prompt(beta ? L"Import Beta Manifest" : L"Import Archive Manifest", L"JSON file path.", L"",
             [this, beta](const std::wstring& input) {
                 auto source = enteredPath(input);
-                if (source.empty()) fail("Укажите путь к JSON");
+                if (source.empty()) fail("Enter a JSON file path.");
                 auto doc = decryptManifestDocument(util::readFile(source), config.manifestKeyB64, config.manifestIvB64);
                 auto manifest = parseManifest(doc.value);
                 auto version = wide(manifest.version);
                 auto label = version.empty() ? fs::u8path(source).stem().wstring() : version;
-                Build build{(beta ? L"Beta · "s : L"Архив · "s) + label, version,
+                Build build{(beta ? L"Beta · "s : L"Archive · "s) + label, version,
                             "local", beta ? "beta" : "archive", "", "", totalSize(manifest), manifest.chunkCount};
                 selected = catalog.add(std::move(build), doc.raw);
                 out = catalog.folder(catalog.builds[selected]);
                 filter = beta ? 2 : 3;
                 page = Page::Builds;
                 refresh();
-                session.notify(L"Манифест добавлен в каталог.");
+                session.notify(L"Manifest imported.");
             });
     }
 
     void editFolder() {
         if (!current()) return;
-        prompt(L"Папка загрузки", L"Файлы и частичные сегменты этой сборки", wide(out),
+        prompt(L"Download Folder", L"Location for chunks and partial segments.", wide(out),
             [this](const std::wstring& input) {
                 auto path = enteredPath(input);
-                if (path.empty()) fail("Укажите папку загрузки");
+                if (path.empty()) fail("Enter a download folder.");
                 path = fs::absolute(fs::u8path(path)).u8string();
                 catalog.saveFolder(*current(), path);
                 out = std::move(path);
-                session.notify(L"Папка сохранена для выбранной сборки.");
+                session.notify(L"Folder saved.");
             });
     }
 
     std::vector<Setting> settings() {
         std::vector<Setting> fields;
-        fields.push_back({L"Папка загрузки", current() ? wide(out) : L"—", L"Путь для выбранной сборки", [this] { editFolder(); }});
+        fields.push_back({L"Download Folder", current() ? wide(out) : L"—", L"Folder for the selected build.", [this] { editFolder(); }});
         auto number = [&](const wchar_t* label, int& value, int lo, int hi, const wchar_t* help, bool persist) {
-            const auto range = L"Допустимые значения " + std::to_wstring(lo) + L"–" + std::to_wstring(hi);
+            const auto range = L"Range: " + std::to_wstring(lo) + L"–" + std::to_wstring(hi);
             fields.push_back({label, std::to_wstring(value), help, [this, label, &value, lo, hi, range, persist] {
                 prompt(label, range, std::to_wstring(value), [this, &value, lo, hi, persist](const std::wstring& input) {
                     wchar_t* end = nullptr;
                     long parsed = std::wcstol(input.c_str(), &end, 10);
-                    if (end == input.c_str() || *end != L'\0' || parsed < lo || parsed > hi) fail("Число вне допустимого диапазона");
+                    if (end == input.c_str() || *end != L'\0' || parsed < lo || parsed > hi) fail("Value out of range.");
                     value = parsed;
                     if (persist) catalog.saveSettings(config);
                 });
             }});
         };
         auto toggle = [&](const wchar_t* label, bool& value, const wchar_t* help, bool persist) {
-            fields.push_back({label, value ? L"Вкл" : L"Выкл", help, [this, &value, persist] {
+            fields.push_back({label, value ? L"On" : L"Off", help, [this, &value, persist] {
                 value = !value;
                 if (persist) catalog.saveSettings(config);
             }});
@@ -445,30 +445,30 @@ private:
                 });
             }});
         };
-        number(L"Потоки", config.threads, 1, 64, L"Сколько чанков скачивать параллельно", true);
-        number(L"Соединения", config.conns, 1, 32, L"Range-соединений на каждый чанк", true);
-        toggle(L"MD5 при загрузке", config.verify, L"Проверять целостность скачанных файлов", true);
-        number(L"Повторы", config.retries, 0, 20, L"Попытки после сетевой ошибки", true);
-        number(L"Таймаут, сек", config.timeout, 5, 600, L"Время ожидания сетевой операции", true);
-        textField(L"Чанки", config.chunks, L"Например 1-5,9. Пустое поле выбирает все", false);
-        toggle(L"Перекачать файлы", config.force, L"Перезаписать готовые и частичные чанки", false);
-        textField(L"CDN URL", config.cdnBase, L"Пустое поле включает выбор по индексу", true);
-        number(L"Индекс CDN", config.cdnIndex, -1, 99, L"−1 выбирает CDN автоматически", false);
-        fields.push_back({L"Прокси URL", config.proxy.empty() ? L"—" : L"Задан", L"Явный HTTP-прокси", [this] {
-            prompt(L"Прокси URL", L"Оставьте поле пустым, чтобы очистить прокси", L"",
+        number(L"Threads", config.threads, 1, 64, L"Parallel chunks.", true);
+        number(L"Connections", config.conns, 1, 32, L"Connections per chunk.", true);
+        toggle(L"Verify MD5", config.verify, L"Verify downloaded chunks.", true);
+        number(L"Retries", config.retries, 0, 20, L"Retries after a network error.", true);
+        number(L"Timeout (s)", config.timeout, 5, 600, L"Network timeout.", true);
+        textField(L"Chunks", config.chunks, L"Example: 1-5,9. Leave blank for all chunks.", false);
+        toggle(L"Force Download", config.force, L"Replace complete and partial chunks.", false);
+        textField(L"CDN URL", config.cdnBase, L"Leave blank to use the CDN index.", true);
+        number(L"CDN Index", config.cdnIndex, -1, 99, L"Use -1 for automatic selection.", false);
+        fields.push_back({L"Proxy URL", config.proxy.empty() ? L"—" : L"Set", L"HTTP proxy override.", [this] {
+            prompt(L"Proxy URL", L"Leave blank to clear the proxy.", L"",
                    [this](const std::wstring& input) { config.proxy = util::trim(utf8(input)); });
         }});
-        toggle(L"Системный прокси", config.systemProxy, L"Используется, если не задан явный прокси", false);
-        fields.push_back({L"Платформа API", config.platformSet ? wide(config.platform) : L"По сборке",
-                          L"Переопределение для встроенных каналов", [this] {
-            prompt(L"Платформа API", L"Пустое поле выбирает платформу сборки", config.platformSet ? wide(config.platform) : L"",
+        toggle(L"System Proxy", config.systemProxy, L"Use Windows proxy settings.", false);
+        fields.push_back({L"API Platform", config.platformSet ? wide(config.platform) : L"Build Default",
+                          L"Platform override for built-in channels.", [this] {
+            prompt(L"API Platform", L"Leave blank to use the build platform.", config.platformSet ? wide(config.platform) : L"",
                    [this](const std::wstring& input) {
                        config.platform = util::trim(utf8(input)); config.platformSet = !config.platform.empty();
                    });
         }});
-        fields.push_back({L"Версия клиента", config.baseVersionSet ? wide(config.baseVersion) : L"Авто",
-                          L"Версия установленного клиента для запроса к API", [this] {
-            prompt(L"Версия клиента", L"Версия, которую API считает установленной", config.baseVersionSet ? wide(config.baseVersion) : L"",
+        fields.push_back({L"Client Version", config.baseVersionSet ? wide(config.baseVersion) : L"Auto",
+                          L"Installed version sent to the API.", [this] {
+            prompt(L"Client Version", L"Enter the installed version.", config.baseVersionSet ? wide(config.baseVersion) : L"",
                    [this](const std::wstring& input) {
                        config.baseVersion = util::trim(utf8(input)); config.baseVersionSet = !config.baseVersion.empty();
                    });
@@ -555,7 +555,7 @@ private:
                         util::ensureDir(out);
                         if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", wide(out).c_str(),
                                                                     nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-                            fail("Не удалось открыть папку");
+                            fail("Unable to open the folder.");
                     }
                     return;
                 case VK_F2:
@@ -588,8 +588,8 @@ private:
     void drawBuilds(Frame& f, int x, int y, int w, int end) const {
         const auto filterLabel = std::wstring(CategoryLabels[filter]);
         if (visible.empty()) {
-            f.line(x, y, w, L"В этой категории пока нет сборок.", Muted);
-            f.line(x, y + 2, w, L"I   Импорт манифеста", Accent);
+            f.line(x, y, w, L"No builds in this category.", Muted);
+            f.line(x, y + 2, w, L"I   Import Manifest", Accent);
             return;
         }
 
@@ -597,8 +597,8 @@ private:
         const int channelX = showVersion ? w - 31 : w - 14;
         const int versionX = w - 15;
         f.line(x + 2, y, channelX - 3, filterLabel, Muted);
-        f.line(x + channelX, y, 14, L"Канал", Muted);
-        if (showVersion) f.line(x + versionX, y, 15, L"Версия", Muted);
+        f.line(x + channelX, y, 14, L"Type", Muted);
+        if (showVersion) f.line(x + versionX, y, 15, L"Version", Muted);
 
         const int slots = std::min(static_cast<int>(visible.size()), std::max(1, end - y - 4));
         const int start = firstRow(row, slots, static_cast<int>(visible.size()));
@@ -612,15 +612,15 @@ private:
 
         const auto& build = *current();
         const int metaY = y + slots + 2;
-        f.line(x + 2, metaY, 7, L"Папка", Muted);
+        f.line(x + 2, metaY, 7, L"Folder", Muted);
         f.line(x + 11, metaY, w - 11, wide(out));
         if (build.chunks) {
-            f.line(x + 2, metaY + 1, 7, L"Пакет", Muted);
-            auto info = bytes(build.bytes) + L"   ·   Чанки " + std::to_wstring(build.chunks);
+            f.line(x + 2, metaY + 1, 7, L"Package", Muted);
+            auto info = bytes(build.bytes) + L"   ·   Chunks " + std::to_wstring(build.chunks);
             if (!showVersion && !build.version.empty()) info += L"   ·   " + build.version;
             f.line(x + 11, metaY + 1, w - 11, info);
         } else if (build.category == "experimental") {
-            f.line(x + 2, metaY + 1, w - 2, L"Для этого канала может потребоваться авторизация.", Muted);
+            f.line(x + 2, metaY + 1, w - 2, L"This channel may require authentication.", Muted);
         }
     }
 
@@ -652,7 +652,7 @@ private:
 
     void drawLog(Frame& f, int x, int y, int w, int end, const JobView& view) const {
         if (view.events.empty()) {
-            f.line(x, y, w, L"Журнал пока пуст.", Muted);
+            f.line(x, y, w, L"No log entries.", Muted);
             return;
         }
         struct LogLine {
@@ -699,7 +699,7 @@ private:
         const int caret = columns(value.substr(start, field.cursor - start));
         f.line(x + caret, y + 4, 1, L"▔", Accent, true);
         f.line(x, y + 5, w, field.error, Red);
-        f.line(x, y + 7, w, L"Enter Сохранить   Esc Назад   Ctrl+U Очистить", Muted);
+        f.line(x, y + 7, w, L"Enter Save   Esc Cancel   Ctrl+U Clear", Muted);
     }
 
     void drawTransfer(Frame& f, int x, int y, int w, const JobView& view) const {
@@ -713,7 +713,7 @@ private:
         f.line(x + bar + 2, y, 7, wide(util::formatPercent(ratio)), Accent, true);
         std::wstring stats = bytes(p.done) + L" / " + bytes(p.total);
         if (active(view.state) && p.bytesPerSecond > 0) {
-            auto speed = bytes(static_cast<uint64_t>(p.bytesPerSecond)) + L"/с";
+            auto speed = bytes(static_cast<uint64_t>(p.bytesPerSecond)) + L"/s";
             auto eta = wide(util::formatDuration(p.etaSeconds));
             if (w >= 73) stats += L"   " + speed + L"   ETA " + eta;
             else stats = speed + L"   ETA " + eta;
@@ -726,24 +726,24 @@ private:
         drawTransfer(f, x, y, w, view);
         f.line(x, y + 1, w, view.status, view.state == State::Failed ? Red : Muted);
         if (busy) {
-            if (view.canStop) f.line(x, y + 3, w, L"Esc Остановить", Accent);
+            if (view.canStop) f.line(x, y + 3, w, L"Esc Stop", Accent);
             return;
         }
         const wchar_t* hints[] = {
-            L"↑↓ Выбор   Enter Проверить   D Скачать   F2 Фильтр",
-            L"Enter Запуск   I Архив   B Beta   O Папка   F Открыть",
-            L"↑↓ Выбор   Enter Изменить",
-            L"↑↓ Прокрутка   End В конец",
+            L"↑↓ Select   Enter Inspect   D Download   F2 Filter",
+            L"Enter Run   I Archive   B Beta   O Folder   F Open",
+            L"↑↓ Select   Enter Edit",
+            L"↑↓ Scroll   End Latest",
         };
         const wchar_t* compactHints[] = {
-            L"↑↓   Enter   D Скачать   F2 Фильтр",
-            L"I Архив  B Beta  O Папка  F Откр.",
-            L"↑↓ Выбор   Enter Изменить",
-            L"↑↓ Прокрутка   End В конец",
+            L"Enter Inspect  D Resume  F2 Filter",
+            L"I Archive  B Beta  O Folder  F Open",
+            L"↑↓ Select   Enter Edit",
+            L"↑↓ Scroll   End Latest",
         };
         const auto index = static_cast<int>(page);
         f.line(x, y + 3, w - 9, (w < 63 ? compactHints : hints)[index], Muted);
-        f.line(x + w - 7, y + 3, 7, L"Q Выход", Muted);
+        f.line(x + w - 6, y + 3, 6, L"Q Quit", Muted);
     }
 
     void draw(const JobView& view) {
@@ -751,8 +751,8 @@ private:
         Frame f(size);
         if (size.width < 48 || size.height < 16) {
             f.line(1, 1, size.width - 2, L"Silver Palace", Text, true);
-            f.line(1, 3, size.width - 2, L"Увеличьте окно до 48×16.", Muted);
-            f.line(1, 4, size.width - 2, L"Esc Назад", Muted);
+            f.line(1, 3, size.width - 2, L"Minimum terminal size: 48×16.", Muted);
+            f.line(1, 4, size.width - 2, L"Esc Back", Muted);
             terminal.present(f.data);
             return;
         }
@@ -794,7 +794,7 @@ private:
 int interactive(Cli cli) {
     Terminal terminal;
     if (!terminal.ready()) {
-        std::cerr << "The dashboard requires an interactive Windows terminal. Run SPDownloader help for CLI commands.\n";
+        std::cerr << "An interactive Windows terminal is required. Run SPDownloader --help.\n";
         return 1;
     }
     Dashboard(std::move(cli), terminal).run();

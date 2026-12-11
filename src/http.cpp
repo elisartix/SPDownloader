@@ -34,7 +34,8 @@ std::string winError(const char* what) {
     wchar_t* msg = nullptr;
     DWORD n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
                                  FORMAT_MESSAGE_IGNORE_INSERTS,
-                             nullptr, err, 0, reinterpret_cast<LPWSTR>(&msg), 0, nullptr);
+                             nullptr, err, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US),
+                             reinterpret_cast<LPWSTR>(&msg), 0, nullptr);
     std::string text;
     if (n && msg) {
         text = narrow(std::wstring(msg, n));
